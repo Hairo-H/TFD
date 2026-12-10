@@ -296,6 +296,15 @@ svg { display: block; }
   font-variant-numeric: tabular-nums;
 }
 
+.actions-sep {
+  flex: 0 0 auto;
+  width: 1px;
+  height: 20px;
+  margin: 0 3px;
+  background: var(--line-strong);
+  opacity: .7;
+}
+
 /* editor */
 
 .editor-wrap {
@@ -320,6 +329,10 @@ svg { display: block; }
   line-height: 1.72;
   tab-size: 2;
   caret-color: var(--accent);
+  /* 滚动条占自己的一条，文字不会顶着滑块，鼠标也不容易误滑进文本区 */
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
 }
 
 #editor::placeholder { color: var(--text-3); }
@@ -1018,13 +1031,11 @@ body.resizing { cursor: col-resize; user-select: none; }
 /* scrollbars */
 
 .preview-scroll::-webkit-scrollbar,
-#editor::-webkit-scrollbar,
 .modal::-webkit-scrollbar,
 .math-block::-webkit-scrollbar,
 pre::-webkit-scrollbar { width: 10px; height: 10px; }
 
 .preview-scroll::-webkit-scrollbar-thumb,
-#editor::-webkit-scrollbar-thumb,
 .modal::-webkit-scrollbar-thumb,
 .math-block::-webkit-scrollbar-thumb,
 pre::-webkit-scrollbar-thumb {
@@ -1035,8 +1046,23 @@ pre::-webkit-scrollbar-thumb {
 }
 
 .preview-scroll::-webkit-scrollbar-track,
-#editor::-webkit-scrollbar-track,
 pre::-webkit-scrollbar-track { background: transparent; }
+
+/* 编辑器的滚动条单独处理：
+   原来 10px 的槽里只露出 4px 滑块，鼠标很难压准；
+   而且它紧贴文字区，稍微一偏就是 I 形光标，看起来像“点在文本上”。
+   现在槽宽 14px、滑块可见 6px，并显式把光标设成箭头。 */
+#editor::-webkit-scrollbar { width: 14px; cursor: default; }
+#editor::-webkit-scrollbar-thumb {
+  border: 4px solid transparent;
+  border-radius: 8px;
+  background-clip: content-box;
+  background-color: var(--line-strong);
+  cursor: default;
+}
+#editor::-webkit-scrollbar-thumb:hover { background-color: var(--text-3); }
+#editor::-webkit-scrollbar-track { background: transparent; }
+#editor::-webkit-scrollbar-corner { background: transparent; }
 
 /* responsive */
 
@@ -1090,12 +1116,29 @@ html[data-theme="dark"] .paper:not(.copy-stage) pre code.hljs{padding:0;backgrou
       <strong>飞书 Markdown</strong>
       <span>离线富文本复制</span>
     </span>
-    <span class="offline-pill" title="所有脚本、字体与渲染引擎均已内嵌，断网可用"><i></i>完全离线</span>
+    <span class="offline-pill" title="项目完全离线：所有脚本、字体、渲染引擎都已内嵌进这一个 HTML 文件，断网也能用；写下的内容只留在本机浏览器里，不会上传到任何服务器，没有隐私和外泄风险。"><i></i>完全离线</span>
   </div>
 
   <div class="topbar-spacer"></div>
 
   <div class="actions">
+    <button class="btn ghost" id="btnPaste" type="button" title="粘贴并覆盖：从系统剪贴板读入，替换编辑区里的全部内容">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="3" width="8" height="4" rx="1"/><path d="M16 5h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2"/></svg>
+      <span class="btn-label">粘贴</span>
+    </button>
+    <button class="btn ghost" id="btnSample" type="button" title="载入示例，查看支持的全部语法">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3v5h5"/><path d="M6 3h8l5 5v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M8 13h8M8 17h5"/></svg>
+      <span class="btn-label">示例</span>
+    </button>
+    <button class="btn ghost" id="btnOpen" type="button" title="打开本地 Markdown 文件（Ctrl+O）">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
+      <span class="btn-label">打开</span>
+    </button>
+    <button class="btn ghost" id="btnClear" type="button" title="清空编辑区">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12"/><path d="M10 11v6M14 11v6"/></svg>
+      <span class="btn-label">清空</span>
+    </button>
+    <span class="actions-sep" aria-hidden="true"></span>
     <button class="btn ghost" id="btnHelp" type="button">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.2a2.5 2.5 0 1 1 3.4 2.3c-.7.3-1 .9-1 1.6v.4"/><path d="M12 17.2h.01"/></svg>
       <span class="btn-label">说明</span>
@@ -1124,10 +1167,6 @@ html[data-theme="dark"] .paper:not(.copy-stage) pre code.hljs{padding:0;backgrou
       <span>MARKDOWN</span>
       <div class="head-right">
         <span class="count-text" id="editorStats">0 字</span>
-        <button class="btn ghost" id="btnPaste" type="button" title="从系统剪贴板读入文本">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="3" width="8" height="4" rx="1"/><path d="M16 5h2a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2"/></svg>
-          <span class="btn-label">粘贴</span>
-        </button>
       </div>
     </div>
     <div class="editor-wrap">
@@ -1152,18 +1191,6 @@ html[data-theme="dark"] .paper:not(.copy-stage) pre code.hljs{padding:0;backgrou
       <span class="status-text" id="status">就绪</span>
       <div class="head-right">
         <span class="count-text" id="counts"></span>
-        <button class="btn ghost" id="btnSample" type="button" title="载入示例">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3v5h5"/><path d="M6 3h8l5 5v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M8 13h8M8 17h5"/></svg>
-          <span class="btn-label">示例</span>
-        </button>
-        <button class="btn ghost" id="btnOpen" type="button" title="打开本地 Markdown 文件">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/></svg>
-          <span class="btn-label">打开</span>
-        </button>
-        <button class="btn ghost" id="btnClear" type="button" title="清空编辑区">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12"/><path d="M10 11v6M14 11v6"/></svg>
-          <span class="btn-label">清空</span>
-        </button>
       </div>
     </div>
     <div class="preview-scroll" id="previewScroll">
@@ -4731,7 +4758,7 @@ sequenceDiagram
 
 就这些。断网、换电脑、拷走这一个 HTML 文件，都能继续用。
 </script>
-<script>/* ==========================================================================
+<script>﻿/* ==========================================================================
    飞书 Markdown 富文本复制 —— 完全离线单文件应用
    依赖（全部内联，无任何网络请求）：
      marked 15 · DOMPurify 3 · highlight.js 11 · Mermaid 10 · MathJax 3 (SVG)
@@ -5049,7 +5076,7 @@ sequenceDiagram
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">' +
     '<path d="M14 3v5h5"/><path d="M6 3h8l5 5v11a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/>' +
     '<path d="M8 13h8M8 17h5"/></svg>' +
-    '<b>左侧输入 Markdown</b><span>或拖入 .md 文件；点右上角「示例」可查看支持的全部语法</span></div>';
+    '<b>左侧输入 Markdown</b><span>或拖入 .md 文件；点顶栏「示例」可查看支持的全部语法</span></div>';
 
   function decoratePreview() {
     // 任务列表：marked 已把 - [ ] 转成只读 checkbox，这里补上样式类；
@@ -5771,21 +5798,16 @@ sequenceDiagram
 
   /* ------------------------------------------------------- 从剪贴板读入 */
 
-  /** 插到光标处而不是整篇替换，避免手一抖覆盖掉已有草稿 */
-  function insertText(text) {
+  /** 覆盖式粘贴：整篇替换为剪贴板内容，光标落在末尾 */
+  function replaceAllText(text) {
     const incoming = String(text == null ? '' : text).replace(/\r\n?/g, '\n');
-    const start = editor.selectionStart;
-    const end = editor.selectionEnd;
-    const before = editor.value.slice(0, start);
-    const after = editor.value.slice(end);
-    const head = before && !/\n$/.test(before) ? '\n\n' : '';
-    const tail = after && !/^\n/.test(after) ? '\n' : '';
-    editor.value = before + head + incoming + tail + after;
-    editor.selectionStart = editor.selectionEnd = (before + head + incoming).length;
+    editor.value = incoming;
+    editor.scrollTop = 0;
+    editor.selectionStart = editor.selectionEnd = incoming.length;
     editor.focus();
-    saveDraft();
+    LS.set(STORE.draft, incoming);
     updateEditorStats();
-    scheduleRender();
+    startRender();
     return incoming.length;
   }
 
@@ -5795,16 +5817,18 @@ sequenceDiagram
       editor.focus();
       return;
     }
+    let text = '';
     try {
-      const text = await navigator.clipboard.readText();
-      if (!text) { toast('剪贴板里没有文本', 'error'); editor.focus(); return; }
-      const n = insertText(text);
-      toast('已从剪贴板粘贴 ' + n.toLocaleString('zh-CN') + ' 个字符', 'success');
+      text = await navigator.clipboard.readText();
     } catch (e) {
       errors.push('readText: ' + (e && e.message));
       toast('读取剪贴板被拒绝，请直接按 Ctrl+V', 'error');
       editor.focus();
+      return;
     }
+    if (!text) { toast('剪贴板里没有文本', 'error'); editor.focus(); return; }
+    const n = replaceAllText(text);
+    toast('已覆盖为剪贴板内容（' + n.toLocaleString('zh-CN') + ' 字符）', 'success');
   }
 
   /* ---------------------------------------------------------------- 文件 */
@@ -5989,9 +6013,14 @@ sequenceDiagram
     }
     initMermaid();
 
-    // 示例不再默认载入：第一次打开是空文档 + 空状态提示，示例只在点“示例”时载入
+    // 示例不默认载入：第一次打开是空文档 + 空状态提示，示例只在点“示例”时载入。
+    // 老版本会把示例写进草稿，所以先和示例原文比对一次，命中就当作空文档。
     const savedDraft = LS.get(STORE.draft, null);
-    editor.value = typeof savedDraft === 'string' ? savedDraft : '';
+    const draftIsSample = typeof savedDraft === 'string'
+      && savedDraft.trim() !== ''
+      && savedDraft.trim() === sampleMd.trim();
+    editor.value = typeof savedDraft === 'string' && !draftIsSample ? savedDraft : '';
+    if (draftIsSample) LS.set(STORE.draft, '');
     updateEditorStats();
 
     bindEvents();
