@@ -3,6 +3,10 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate" />
+<meta http-equiv="Pragma" content="no-cache" />
+<meta http-equiv="Expires" content="0" />
+<meta name="x-build" content="2026-12-11 13:46" />
 <meta name="color-scheme" content="light dark" />
 <title>飞书 Markdown 复制 · 完全离线</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%233370ff'/%3E%3Cpath d='M9 9h14M9 15h14M9 21h8' stroke='white' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E" />
@@ -901,6 +905,27 @@ body.resizing { cursor: col-resize; user-select: none; }
 
 .popover-sep { height: 1px; margin: 6px 4px; background: var(--line); }
 
+.popover-action {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.popover-action + .popover-action { margin-top: 6px; }
+.popover-action:hover { border-color: var(--danger); color: var(--danger); }
+#btnBatchOpen:hover { border-color: var(--accent); color: var(--accent); }
+.popover-action svg { width: 14px; height: 14px; flex: none; }
+.popover-note { margin: 8px 2px 0; font-size: 11px; color: var(--text-3); }
+
 .modal-backdrop {
   position: fixed;
   inset: 0;
@@ -1288,7 +1313,17 @@ html[data-theme="dark"] .paper:not(.copy-stage) pre code.hljs{padding:0;backgrou
   <label class="opt"><input type="checkbox" id="optHighlight" checked /><span class="opt-text"><b>保留代码高亮</b><small>颜色写入内联样式，粘贴不丢失</small></span></label>
   <label class="opt"><input type="checkbox" id="optBreaks" /><span class="opt-text"><b>单个换行即分段</b><small>对应 GFM hard break，示例未开启</small></span></label>
   <div class="popover-sep"></div>
-  <label class="opt"><input type="checkbox" id="optAutosave" checked /><span class="opt-text"><b>自动保存草稿</b><small>只写入本机 localStorage，不上传</small></span></label>
+  <label class="opt"><input type="checkbox" id="optAutosave" checked /><span class="opt-text"><b>自动保存草稿</b><small>只存在当前标签页，关掉标签页即消失</small></span></label>
+  <div class="popover-sep"></div>
+  <button class="popover-action" id="btnBatchOpen" type="button" title="不管内容多长，直接打开分批面板">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+    <span>分批复制…</span>
+  </button>
+  <button class="popover-action" id="btnClearCache" type="button" title="清空本机保存的草稿、选项、主题与宽度，强制重新载入最新版本">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12"/><path d="M10 11v6M14 11v6"/></svg>
+    <span>清空本地缓存</span>
+  </button>
+  <p class="popover-note" id="buildStamp">版本未知</p>
 </div>
 
 <div class="modal-backdrop" id="helpModal" role="dialog" aria-modal="true" aria-label="使用说明">
@@ -4879,17 +4914,39 @@ sequenceDiagram
   const $ = (sel, root) => (root || document).querySelector(sel);
   const $$ = (sel, root) => Array.from((root || document).querySelectorAll(sel));
 
-  const LS = {
-    get(key, fallback) {
-      try {
-        const raw = localStorage.getItem(key);
-        return raw === null ? fallback : JSON.parse(raw);
-      } catch (e) { return fallback; }
-    },
-    set(key, value) {
-      try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) { /* 隐私模式忽略 */ }
-    }
-  };
+  /** 统一的小存储封装；store 可能是 null（隐私模式 / 禁用存储） */
+  function makeStore(store) {
+    return {
+      get(key, fallback) {
+        if (!store) return fallback;
+        try {
+          const raw = store.getItem(key);
+          return raw === null ? fallback : JSON.parse(raw);
+        } catch (e) { return fallback; }
+      },
+      set(key, value) {
+        if (!store) return;
+        try { store.setItem(key, JSON.stringify(value)); } catch (e) { /* 隐私模式忽略 */ }
+      },
+      remove(key) {
+        if (!store) return;
+        try { store.removeItem(key); } catch (e) { /* 忽略 */ }
+      },
+      clear() {
+        if (!store) return;
+        try { store.clear(); } catch (e) { /* 忽略 */ }
+      }
+    };
+  }
+
+  function pickStore(name) {
+    try { return window[name]; } catch (e) { return null; }
+  }
+
+  // 主题 / 宽度 / 选项存 localStorage，跨会话保留
+  const LS = makeStore(pickStore('localStorage'));
+  // 草稿存 sessionStorage：关掉这个标签页就消失，切标签、刷新都还在
+  const SS = makeStore(pickStore('sessionStorage'));
 
   const STORE = {
     draft: 'feishu-md:draft:v1',
@@ -4950,6 +5007,9 @@ sequenceDiagram
   const btnSettings = $('#btnSettings');
   const btnHelp = $('#btnHelp');
   const popover = $('#settingsPopover');
+  const btnClearCache = $('#btnClearCache');
+  const btnBatchOpen = $('#btnBatchOpen');
+  const buildStamp = $('#buildStamp');
   const helpModal = $('#helpModal');
   const dropOverlay = $('#dropOverlay');
   const toastEl = $('#toast');
@@ -5036,6 +5096,27 @@ sequenceDiagram
 
   function saveSettings() {
     LS.set(STORE.settings, settings);
+  }
+
+  /** 清掉本机保存的一切，再用带时间戳的地址重新载入，绕开浏览器对本地文件的缓存 */
+  function clearLocalCache() {
+    // 只清本应用自己的键，不要动同一来源下其它本地工具的存储
+    Object.keys(STORE).forEach((key) => LS.remove(STORE[key]));
+    ['feishu-md:draft:v1', 'feishu-md:settings:v1', 'feishu-md:theme:v1', 'feishu-md:width:v1']
+      .forEach((key) => LS.remove(key));
+    SS.clear();
+    try {
+      if (window.caches && window.caches.keys) {
+        window.caches.keys()
+          .then((keys) => keys.forEach((key) => window.caches.delete(key)))
+          .catch(() => {});
+      }
+    } catch (e) { /* 不支持 Cache API 就算了 */ }
+    toast('本地缓存已清空，正在载入最新版本…', 'success');
+    setTimeout(() => {
+      const base = location.href.split('#')[0].split('?')[0];
+      try { location.replace(base + '?v=' + Date.now()); } catch (e) { location.reload(); }
+    }, 450);
   }
 
   /* ------------------------------------------------------------ Markdown 解析 */
@@ -5565,7 +5646,7 @@ sequenceDiagram
 
   const saveDraft = debounce(() => {
     if (!settings.autosave) return;
-    LS.set(STORE.draft, editor.value);
+    SS.set(STORE.draft, editor.value);
     const now = new Date();
     savedHint.textContent = '已保存 ' + String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
   }, 500);
@@ -5914,8 +5995,19 @@ sequenceDiagram
     return BATCH_SIZES.indexOf(n) >= 0 ? n : 15000;
   }
 
+  /**
+   * 自动弹窗门槛：取「每批上限」和 2 万字符里更小的那个。
+   * 每批上限只是「一批最多装多少」，不是「多长才需要分批」——
+   * 选了 10 万档就以为 4 万字的文档不用分批，是错的：一次写完 4 万字照样会失败。
+   */
+  const AUTO_BATCH_MIN = 20000;
+
+  function autoBatchLimit() {
+    return Math.min(chunkLimit(), AUTO_BATCH_MIN);
+  }
+
   function shouldBatch(md) {
-    if (!md || md.length <= chunkLimit()) return false;
+    if (!md || md.length <= autoBatchLimit()) return false;
     // 只要预览里有内容就弹窗：整篇只有一个超大块时也能看到上限、并选择「复制全文」
     return !!(preview && preview.children.length > 0);
   }
@@ -5943,9 +6035,18 @@ sequenceDiagram
   function renderBatchGrid() {
     const total = batchRanges.length;
     const done = Array.from(copiedBatches).filter((i) => i < total).length;
-    batchSummary.textContent = '全文 ' + fmtNum(editor.value.length) + ' 字符，每批上限 ' +
-      fmtNum(chunkLimit()) + '，共 ' + total + ' 批。' +
-      (done ? '已复制 ' + done + ' / ' + total + ' 批。' : '按顺序一批一批粘贴到飞书里。');
+    const stats = computeStats();
+    let text = '全文 ' + fmtNum(editor.value.length) + ' 字符（含空白），' +
+      fmtNum(stats.chars) + ' 字（不含空白）；每批上限 ' + fmtNum(chunkLimit()) +
+      '，共 ' + total + ' 批。';
+    if (total <= 1 && chunkLimit() > editor.value.length) {
+      text += ' 全文还没超过当前每批上限，所以只有 1 批；把「每批字数」调小才能真正拆开。';
+    } else if (done) {
+      text += ' 已复制 ' + done + ' / ' + total + ' 批。';
+    } else {
+      text += ' 按顺序一批一批粘贴到飞书里。';
+    }
+    batchSummary.textContent = text;
 
     batchGrid.innerHTML = '';
     batchRanges.forEach((range, index) => {
@@ -5966,6 +6067,7 @@ sequenceDiagram
   }
 
   function openBatchModal() {
+    if (!editor.value.trim()) { toast('先输入一些 Markdown 吧', 'error'); editor.focus(); return; }
     batchRanges = computeBatches();
     batchValue = editor.value;
     // 整篇只有一个块时也照样弹窗（至少能看到上限、并可选「复制全文」）
@@ -6038,7 +6140,7 @@ sequenceDiagram
       const html = await buildCopyHtml();
       const ok = await writeClipboard(html, md);
       if (ok) {
-        toast('已复制富文本，去飞书里 Ctrl+V', 'success');
+        toast('已复制富文本（' + md.length.toLocaleString('zh-CN') + ' 字符），去飞书里 Ctrl+V', 'success');
         setStatus('已复制', 'ready');
       } else {
         toast('浏览器拒绝了剪贴板写入，请手动选择预览区复制', 'error');
@@ -6069,7 +6171,7 @@ sequenceDiagram
     editor.scrollTop = 0;
     editor.selectionStart = editor.selectionEnd = incoming.length;
     editor.focus();
-    LS.set(STORE.draft, incoming);
+    SS.set(STORE.draft, incoming);
     updateEditorStats();
     startRender();
     return incoming.length;
@@ -6103,7 +6205,7 @@ sequenceDiagram
     reader.onload = () => {
       editor.value = String(reader.result || '');
       editor.scrollTop = 0;
-      LS.set(STORE.draft, editor.value);
+      SS.set(STORE.draft, editor.value);
       updateEditorStats();
       scheduleRender();
       toast('已载入 ' + file.name, 'success');
@@ -6142,7 +6244,7 @@ sequenceDiagram
 
     btnSample.addEventListener('click', () => {
       editor.value = sampleMd;
-      LS.set(STORE.draft, editor.value);
+      SS.set(STORE.draft, editor.value);
       updateEditorStats();
       startRender();
       toast('已载入示例');
@@ -6156,7 +6258,7 @@ sequenceDiagram
 
     btnClear.addEventListener('click', () => {
       editor.value = '';
-      LS.set(STORE.draft, '');
+      SS.set(STORE.draft, '');
       updateEditorStats();
       startRender();
       editor.focus();
@@ -6176,6 +6278,11 @@ sequenceDiagram
     });
 
     popover.addEventListener('click', (e) => e.stopPropagation());
+    if (btnClearCache) btnClearCache.addEventListener('click', clearLocalCache);
+    if (btnBatchOpen) btnBatchOpen.addEventListener('click', () => {
+      popover.classList.remove('open');
+      openBatchModal();
+    });
     document.addEventListener('click', () => popover.classList.remove('open'));
 
     Object.keys(OPT_IDS).forEach((key) => {
@@ -6185,7 +6292,7 @@ sequenceDiagram
         settings[key] = input.checked;
         saveSettings();
         if (key === 'autosave') {
-          if (settings.autosave) { LS.set(STORE.draft, editor.value); toast('已开启自动保存', 'success'); }
+          if (settings.autosave) { SS.set(STORE.draft, editor.value); toast('已开启自动保存', 'success'); }
           else { toast('已关闭自动保存'); }
           return;
         }
@@ -6216,7 +6323,7 @@ sequenceDiagram
       else if (mod && (e.key === 'o' || e.key === 'O')) { e.preventDefault(); fileInput.click(); }
       else if (mod && (e.key === 's' || e.key === 'S')) {
         e.preventDefault();
-        LS.set(STORE.draft, editor.value);
+        SS.set(STORE.draft, editor.value);
         toast('草稿已保存到本机', 'success');
       } else if (e.key === 'Escape') {
         popover.classList.remove('open');
@@ -6285,6 +6392,11 @@ sequenceDiagram
 
     syncSettingsUI();
 
+    const buildMeta = document.querySelector('meta[name="x-build"]');
+    if (buildStamp && buildMeta && buildMeta.content && buildMeta.content.indexOf('__BUILD') === -1) {
+      buildStamp.textContent = '版本 ' + buildMeta.content;
+    }
+
     if (!initMarked()) {
       setStatus('marked 未加载', 'error');
       errors.push('marked missing');
@@ -6293,12 +6405,14 @@ sequenceDiagram
 
     // 示例不默认载入：第一次打开是空文档 + 空状态提示，示例只在点“示例”时载入。
     // 老版本会把示例写进草稿，所以先和示例原文比对一次，命中就当作空文档。
-    const savedDraft = LS.get(STORE.draft, null);
+    // 旧版本把草稿存在 localStorage 里，会一直盖住新版本，这里直接清掉
+    LS.remove(STORE.draft);
+    const savedDraft = SS.get(STORE.draft, null);
     const draftIsSample = typeof savedDraft === 'string'
       && savedDraft.trim() !== ''
       && savedDraft.trim() === sampleMd.trim();
     editor.value = typeof savedDraft === 'string' && !draftIsSample ? savedDraft : '';
-    if (draftIsSample) LS.set(STORE.draft, '');
+    if (draftIsSample) SS.set(STORE.draft, '');
     updateEditorStats();
 
     bindEvents();
