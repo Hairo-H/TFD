@@ -34,7 +34,7 @@ pre code.hljs{display:block;overflow-x:auto;padding:1em}code.hljs{padding:3px 5p
   --success: #2ea121;
   --danger: #d83931;
   --shadow: 0 8px 28px rgba(31, 35, 41, .08), 0 2px 6px rgba(31, 35, 41, .04);
-  --editor-width: 46%;
+  --editor-width: 33.3333%;
   --radius: 10px;
   --mono: "SFMono-Regular", "Cascadia Code", "JetBrains Mono", Consolas, "Liberation Mono", Menlo, monospace;
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
@@ -960,6 +960,87 @@ body.resizing { cursor: col-resize; user-select: none; }
 .modal-close:hover { background: var(--panel-2); color: var(--text); }
 .modal-close svg { width: 15px; height: 15px; }
 
+/* 分批复制弹窗 */
+
+.modal-batch { width: min(680px, 92vw); }
+
+.batch-limit {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 16px 0 12px;
+  font-size: 12.5px;
+  color: var(--text-2);
+}
+
+.seg {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--panel-2);
+}
+
+.seg button {
+  border: 0;
+  padding: 5px 10px;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-2);
+  font-family: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.seg button:hover { color: var(--text); }
+.seg button.on { background: var(--panel); color: var(--text); }
+
+.batch-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+  gap: 8px;
+  max-height: 46vh;
+  overflow: auto;
+  padding: 2px;
+}
+
+.batch-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--text);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.batch-item b { font-size: 12.5px; font-weight: 600; }
+.batch-item small { font-size: 11px; color: var(--text-3); }
+.batch-item:hover { border-color: var(--accent); }
+
+.batch-item.done {
+  background: var(--panel-2);
+  border-color: transparent;
+  opacity: .6;
+}
+
+.batch-item.done b::after { content: ' ✓'; color: var(--success); }
+
+.batch-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.batch-hint { font-size: 11.5px; color: var(--text-3); }
+
 .note {
   margin-top: 16px;
   padding: 10px 12px;
@@ -1190,7 +1271,6 @@ html[data-theme="dark"] .paper:not(.copy-stage) pre code.hljs{padding:0;backgrou
       <span>PREVIEW</span>
       <span class="status-text" id="status">就绪</span>
       <div class="head-right">
-        <span class="count-text" id="counts"></span>
       </div>
     </div>
     <div class="preview-scroll" id="previewScroll">
@@ -1246,6 +1326,34 @@ html[data-theme="dark"] .paper:not(.copy-stage) pre code.hljs{padding:0;backgrou
     </ul>
 
     <div class="note"><b>隐私：</b>本页面没有任何网络请求。脚本、字体度量与渲染引擎全部内嵌在这个 HTML 里；草稿只存在你浏览器的 localStorage 中。</div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="batchModal" role="dialog" aria-modal="true" aria-label="分批复制">
+  <div class="modal modal-batch">
+    <button class="modal-close" id="btnBatchClose" type="button" aria-label="关闭">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg>
+    </button>
+    <h2>内容超出单次复制上限</h2>
+    <p class="modal-sub" id="batchSummary"></p>
+
+    <div class="batch-limit">
+      <span>每批字数</span>
+      <div class="seg" id="batchSizes" role="group" aria-label="每批字数">
+        <button type="button" data-size="15000">1.5 万</button>
+        <button type="button" data-size="30000">3 万</button>
+        <button type="button" data-size="50000">5 万</button>
+        <button type="button" data-size="80000">8 万</button>
+        <button type="button" data-size="100000">10 万</button>
+      </div>
+    </div>
+
+    <div class="batch-grid" id="batchGrid"></div>
+
+    <div class="batch-foot">
+      <button class="btn ghost" id="btnBatchAll" type="button" title="不拆分，把全文一次性写入剪贴板（内容特别大时可能失败）">复制全文（不拆分）</button>
+      <span class="batch-hint">每批复制后到飞书里粘贴，接在同一篇文档末尾</span>
+    </div>
   </div>
 </div>
 
@@ -4787,7 +4895,7 @@ sequenceDiagram
     draft: 'feishu-md:draft:v1',
     settings: 'feishu-md:settings:v1',
     theme: 'feishu-md:theme:v1',
-    width: 'feishu-md:width:v1'
+    width: 'feishu-md:width:v2'
   };
 
   const errors = [];
@@ -4830,7 +4938,6 @@ sequenceDiagram
   const statusEl = $('#status');
   const previewDot = $('#previewDot');
   const editorDot = $('#editorDot');
-  const countsEl = $('#counts');
   const editorStats = $('#editorStats');
   const savedHint = $('#savedHint');
   const btnCopy = $('#btnCopy');
@@ -4858,7 +4965,8 @@ sequenceDiagram
     mermaid: true,
     highlight: true,
     breaks: false,
-    autosave: true
+    autosave: true,
+    chunkSize: 15000
   };
 
   const storedSettings = LS.get(STORE.settings, {});
@@ -5391,7 +5499,8 @@ sequenceDiagram
       preview.innerHTML = EMPTY_HTML;
       renderSeq = seq;
       renderedValue = md;
-      countsEl.textContent = '';
+      lastCounts = { math: 0, mermaid: 0 };
+      updateEditorStats();
       setStatus('空文档', 'ready');
       setDiag('ready', '1');
       return;
@@ -5412,6 +5521,7 @@ sequenceDiagram
     preview.innerHTML = html;
     decoratePreview();
     renderedValue = md;
+    if (batchValue !== md) copiedBatches.clear();
 
     const mathCount = $$('.math-node', preview).length;
     const mermaidCount = $$('.mermaid-block', preview).length;
@@ -5433,7 +5543,8 @@ sequenceDiagram
     }
     if (seq !== renderSeq) return;
 
-    updateCounts(mathCount, mermaidCount);
+    lastCounts = { math: mathCount, mermaid: mermaidCount };
+    updateEditorStats();
     const failed = $$('.math-error, .mermaid-error', preview).length;
     setStatus(failed ? '完成（' + failed + ' 处错误）' : '就绪', failed ? 'error' : 'ready');
     lastRenderAt = Date.now();
@@ -5459,21 +5570,38 @@ sequenceDiagram
     savedHint.textContent = '已保存 ' + String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
   }, 500);
 
-  function updateEditorStats() {
+  /**
+   * 字数 / 行数只算一次、只显示一处（左侧编辑区）。
+   * 敲字时会频繁调用，所以：内容没变直接用缓存，变了也只遍历一遍，
+   * 不再像以前那样 updateEditorStats 和 updateCounts 各扫一次全文。
+   */
+  const statsCache = { value: null, chars: 0, lines: 0 };
+  let lastCounts = { math: 0, mermaid: 0 };
+
+  function computeStats() {
     const text = editor.value;
-    const chars = text.replace(/\s/g, '').length;
-    const lines = text ? text.split('\n').length : 0;
-    editorStats.textContent = chars.toLocaleString('zh-CN') + ' 字 · ' + lines + ' 行';
+    if (statsCache.value === text) return statsCache;
+    let chars = 0;
+    let lines = text ? 1 : 0;
+    for (let i = 0; i < text.length; i++) {
+      const c = text.charCodeAt(i);
+      if (c === 10) { lines++; continue; }
+      if (c === 32 || c === 9 || c === 13) continue;
+      chars++;
+    }
+    statsCache.value = text;
+    statsCache.chars = chars;
+    statsCache.lines = lines;
+    return statsCache;
   }
 
-  function updateCounts(mathCount, mermaidCount) {
-    if (mathCount == null) mathCount = $$('.math-node', preview).length;
-    if (mermaidCount == null) mermaidCount = $$('.mermaid-block', preview).length;
-    const chars = editor.value.replace(/\s/g, '').length;
-    const parts = [chars.toLocaleString('zh-CN') + ' 字'];
-    if (mathCount) parts.push(mathCount + ' 公式');
-    if (mermaidCount) parts.push(mermaidCount + ' 图表');
-    countsEl.textContent = parts.join(' · ');
+  function updateEditorStats() {
+    if (!editorStats) return;
+    const stats = computeStats();
+    const parts = [stats.chars.toLocaleString('zh-CN') + ' 字', stats.lines + ' 行'];
+    if (lastCounts.math) parts.push(lastCounts.math + ' 公式');
+    if (lastCounts.mermaid) parts.push(lastCounts.mermaid + ' 图表');
+    editorStats.textContent = parts.join(' · ');
   }
 
   /* -------------------------------------------------------- 内联样式搬运 */
@@ -5639,9 +5767,22 @@ sequenceDiagram
     return codeEl;
   }
 
-  async function buildCopyHtml() {
+  async function buildCopyHtml(range) {
     const source = preview;
     const clone = source.cloneNode(true);
+
+    // 分批复制：先把「源 / 副本」两侧的公式与图表按顺序配好对，再裁剪副本，
+    // 否则裁掉前面的块之后下标就错位了。
+    const srcMath = $$('.math-node', source);
+    const dstMath = $$('.math-node', clone);
+    const srcCharts = $$('.mermaid-block', source);
+    const dstCharts = $$('.mermaid-block', clone);
+
+    if (range) {
+      for (let i = clone.children.length - 1; i >= 0; i--) {
+        if (i < range.from || i >= range.to) clone.children[i].remove();
+      }
+    }
 
     // 1. 取值前把副本挂进离屏的浅色舞台：
     //    深色预览下 getComputedStyle 拿到的是深色，直接复制会让飞书里变成黑底白字。
@@ -5659,11 +5800,10 @@ sequenceDiagram
 
     // 3. 公式 → PNG
     if (settings.math) {
-      const srcMath = $$('.math-node', source);
-      const dstMath = $$('.math-node', clone);
       for (let i = 0; i < dstMath.length; i++) {
         const target = dstMath[i];
         const raw = srcMath[i];
+        if (!clone.contains(target)) continue;
         const display = target.dataset.display === 'true';
         let png = null;
         if (raw && raw.dataset.state === 'ok') png = await cachedPng(raw, mathToPng);
@@ -5680,11 +5820,10 @@ sequenceDiagram
 
     // 4. Mermaid → PNG
     if (settings.mermaid) {
-      const srcCharts = $$('.mermaid-block', source);
-      const dstCharts = $$('.mermaid-block', clone);
       for (let i = 0; i < dstCharts.length; i++) {
         const target = dstCharts[i];
         const raw = srcCharts[i];
+        if (!clone.contains(target)) continue;
         let png = null;
         if (raw && raw.dataset.state === 'ok') png = await cachedPng(raw, mermaidToPng);
         if (png) {
@@ -5751,9 +5890,131 @@ sequenceDiagram
     }
   }
 
+  /* --------------------------------------------------------------- 分批复制 */
+
+  /**
+   * 飞书没有公开「一次粘贴最多多少字」的官方数值，浏览器剪贴板本身也会在大内容上
+   * 写入失败。这里按批拆分，默认每批 1.5 万字符，可在弹窗里改。
+   */
+  const BATCH_SIZES = [15000, 30000, 50000, 80000, 100000];
+  const batchModal = $('#batchModal');
+  const batchSummary = $('#batchSummary');
+  const batchGrid = $('#batchGrid');
+  const batchSizes = $('#batchSizes');
+  const btnBatchAll = $('#btnBatchAll');
+  const btnBatchClose = $('#btnBatchClose');
+  let batchRanges = [];
+  let batchValue = '';
+  const copiedBatches = new Set();
+
+  function fmtNum(n) { return Number(n || 0).toLocaleString('zh-CN'); }
+
+  function chunkLimit() {
+    const n = Number(settings.chunkSize);
+    return BATCH_SIZES.indexOf(n) >= 0 ? n : 15000;
+  }
+
+  function shouldBatch(md) {
+    if (!md || md.length <= chunkLimit()) return false;
+    // 只要预览里有内容就弹窗：整篇只有一个超大块时也能看到上限、并选择「复制全文」
+    return !!(preview && preview.children.length > 0);
+  }
+
+  /** 按预览里的顶层块分组，用块的文本长度当作它的字符数 */
+  function computeBatches() {
+    const size = chunkLimit();
+    const blocks = Array.from(preview.children);
+    const ranges = [];
+    let from = 0;
+    let acc = 0;
+    for (let i = 0; i < blocks.length; i++) {
+      const weight = Math.max(1, (blocks[i].textContent || '').replace(/\s+/g, ' ').length) + 2;
+      if (i > from && acc + weight > size) {
+        ranges.push({ from: from, to: i, chars: acc });
+        from = i;
+        acc = 0;
+      }
+      acc += weight;
+    }
+    if (from < blocks.length) ranges.push({ from: from, to: blocks.length, chars: acc });
+    return ranges;
+  }
+
+  function renderBatchGrid() {
+    const total = batchRanges.length;
+    const done = Array.from(copiedBatches).filter((i) => i < total).length;
+    batchSummary.textContent = '全文 ' + fmtNum(editor.value.length) + ' 字符，每批上限 ' +
+      fmtNum(chunkLimit()) + '，共 ' + total + ' 批。' +
+      (done ? '已复制 ' + done + ' / ' + total + ' 批。' : '按顺序一批一批粘贴到飞书里。');
+
+    batchGrid.innerHTML = '';
+    batchRanges.forEach((range, index) => {
+      const isDone = copiedBatches.has(index);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'batch-item' + (isDone ? ' done' : '');
+      btn.title = isDone ? '这一批已经复制过，再点一次可重新复制' : '复制第 ' + (index + 1) + ' 批';
+      btn.innerHTML = '<b>第 ' + (index + 1) + ' 批</b><small>' + fmtNum(range.chars) + ' 字符' +
+        (isDone ? ' · 已复制' : '') + '</small>';
+      btn.addEventListener('click', () => copyBatch(index));
+      batchGrid.appendChild(btn);
+    });
+
+    Array.from(batchSizes.children).forEach((b) => {
+      b.classList.toggle('on', Number(b.dataset.size) === chunkLimit());
+    });
+  }
+
+  function openBatchModal() {
+    batchRanges = computeBatches();
+    batchValue = editor.value;
+    // 整篇只有一个块时也照样弹窗（至少能看到上限、并可选「复制全文」）
+    if (!batchRanges.length) {
+      batchRanges = [{ from: 0, to: preview.children.length, chars: editor.value.length }];
+    }
+    setDiag('batch-count', batchRanges.length);
+    renderBatchGrid();
+    batchModal.classList.add('open');
+  }
+
+  function closeBatchModal() {
+    if (batchModal) batchModal.classList.remove('open');
+  }
+
+  async function copyBatch(index) {
+    if (busy) return;
+    const range = batchRanges[index];
+    if (!range) return;
+    if (batchValue !== editor.value) {
+      closeBatchModal();
+      toast('内容变了，请重新点「复制富文本」', 'error');
+      return;
+    }
+    setBusy(true, '第 ' + (index + 1) + ' 批…');
+    try {
+      const html = await buildCopyHtml(range);
+      const blocks = Array.from(preview.children).slice(range.from, range.to);
+      const text = blocks.map((el) => el.textContent).join('\n\n');
+      const ok = await writeClipboard(html, text);
+      if (ok) {
+        copiedBatches.add(index);
+        toast('第 ' + (index + 1) + ' 批已复制，去飞书里 Ctrl+V', 'success');
+        setStatus('第 ' + (index + 1) + ' 批已复制', 'ready');
+        renderBatchGrid();
+      } else {
+        toast('浏览器拒绝了剪贴板写入', 'error');
+      }
+    } catch (e) {
+      errors.push('batch: ' + (e && e.message));
+      toast('这一批复制失败：' + (e && e.message), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   /* --------------------------------------------------------------- 复制动作 */
 
-  async function copyRich() {
+  async function copyRich(force) {
     if (busy) return;
     const md = editor.value;
     if (!md.trim()) { toast('先输入一些 Markdown 吧', 'error'); editor.focus(); return; }
@@ -5767,6 +6028,9 @@ sequenceDiagram
         await renderPromise;
       }
     } catch (e) { /* 渲染失败时继续用现有预览 */ }
+
+    // 超过单批上限就弹窗让用户选批次，而不是硬塞一整块进剪贴板
+    if (force !== true && shouldBatch(md)) { openBatchModal(); return; }
 
     setBusy(true, '生成中…');
     setStatus('生成剪贴板内容…', 'busy');
@@ -5872,7 +6136,7 @@ sequenceDiagram
       }
     });
 
-    btnCopy.addEventListener('click', copyRich);
+    btnCopy.addEventListener('click', () => copyRich());
     btnPlain.addEventListener('click', copyPlain);
     if (btnPaste) btnPaste.addEventListener('click', pasteFromClipboard);
 
@@ -5929,6 +6193,19 @@ sequenceDiagram
       });
     });
 
+    if (btnBatchClose) btnBatchClose.addEventListener('click', closeBatchModal);
+    if (batchModal) batchModal.addEventListener('click', (e) => { if (e.target === batchModal) closeBatchModal(); });
+    if (batchSizes) batchSizes.addEventListener('click', (e) => {
+      const target = e.target.closest('button[data-size]');
+      if (!target) return;
+      settings.chunkSize = Number(target.dataset.size);
+      saveSettings();
+      batchRanges = computeBatches();
+      copiedBatches.clear();
+      renderBatchGrid();
+    });
+    if (btnBatchAll) btnBatchAll.addEventListener('click', () => { closeBatchModal(); copyRich(true); });
+
     btnHelp.addEventListener('click', () => helpModal.classList.add('open'));
     $('#btnHelpClose').addEventListener('click', () => helpModal.classList.remove('open'));
     helpModal.addEventListener('click', (e) => { if (e.target === helpModal) helpModal.classList.remove('open'); });
@@ -5944,6 +6221,7 @@ sequenceDiagram
       } else if (e.key === 'Escape') {
         popover.classList.remove('open');
         helpModal.classList.remove('open');
+        closeBatchModal();
       }
     });
 
@@ -5960,7 +6238,7 @@ sequenceDiagram
       const total = document.querySelector('.workspace').getBoundingClientRect().width;
       const left = document.querySelector('.editor-pane').getBoundingClientRect().left;
       let pct = ((e.clientX - left) / total) * 100;
-      pct = Math.max(22, Math.min(78, pct));
+      pct = Math.max(20, Math.min(60, pct));
       document.documentElement.style.setProperty('--editor-width', pct.toFixed(2) + '%');
       LS.set(STORE.width, pct.toFixed(2));
     });
